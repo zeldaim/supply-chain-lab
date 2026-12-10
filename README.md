@@ -1,5 +1,7 @@
 # sclab — supply-chain triage helpers
 
+[![ci](https://github.com/zeldaim/supply-chain-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/zeldaim/supply-chain-lab/actions/workflows/ci.yml) MIT License
+
 Two small tools born from questions raised at a Python supply-chain symposium (2026-12-09).
 Write-up of the event: [SBOM Is Not Security: Lessons from a Python Supply Chain Security Symposium](https://zeldaim.substack.com/p/sbom-is-not-security-lessons-from).
 The same ideas applied to a larger project (PURL checks, OpenVEX export, grype/Trivy cross-check, pre-install malicious-package blocking): [reservoir-rtu-lab `supply-chain/`](https://github.com/zeldaim/reservoir-rtu-lab/tree/main/supply-chain).
