@@ -93,6 +93,15 @@ and still exit 0); its summary output is parsed instead.
   follows `-r`/`-c` includes, skips withdrawn advisories, reports lines it cannot check by name (VCS/URL/editable),
   and exits 1 if `--db` is missing or holds no PyPI records instead of reporting "0 hits".
 
+### Verify a release
+
+```
+python examples/verify_release.py          # offline behaviour checks (model scan, image buckets, cross-check)
+python examples/verify_release.py --pypi   # also confirm the PyPI version and build provenance
+```
+
+Prints PASS/FAIL per check and exits non-zero if any fail. The payloads are built as bytes and never loaded.
+
 ### I attacked my own scanner (2026-12-18)
 
 The first version (0.1.0) passed every file below as clean. They are now regression tests
