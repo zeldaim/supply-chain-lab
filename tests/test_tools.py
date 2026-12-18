@@ -56,6 +56,29 @@ def test_image_eosl_tag_name_and_unfixed_status():
     assert "past end of support" not in image.format_report(image.analyze(TRIVY))
 
 
+def test_image_app_pkgs_are_not_rebuild_fixable():
+    # A lang-pkg (pip/npm) with a fixed version is a dependency upgrade, NOT cleared by a base rebuild.
+    data = {"Results": [
+        {"Class": "os-pkgs", "Vulnerabilities": [
+            _vuln(1, "openssl", "3.0.9"),          # OS, fix -> rebuild clears
+            _vuln(2, "zlib", ""),                  # OS, no fix
+        ]},
+        {"Class": "lang-pkgs", "Type": "python-pkg", "Vulnerabilities": [
+            _vuln(3, "jinja2", "3.1.5"),           # app, fix exists -> upgrade dep (not rebuild)
+            _vuln(4, "flask", ""),                 # app, no fix
+        ]},
+    ]}
+    rep = image.analyze(data)
+    assert rep.total == 4
+    assert rep.rebuild_fixable == 1                 # only the OS openssl, NOT jinja2
+    assert (rep.app_fixable, rep.app_no_fix) == (1, 1)
+    assert rep.residual == 3                        # zlib + jinja2 + flask all survive a base rebuild
+    out = image.format_report(rep)
+    assert "app dependencies" in out and "jinja2" in out
+    assert "25% are OS packages a base rebuild clears" in out  # 1 rebuild-fixable of 4 total
+    assert rep.no_fix_statuses  # zlib + flask both unfixed are tracked
+
+
 def test_image_timestamp_nanoseconds_and_missing():
     assert image._parse_ts("2026-12-02T10:00:00.123456789Z") is not None
     assert image._parse_ts("") is None

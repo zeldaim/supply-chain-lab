@@ -33,18 +33,27 @@ sclab image analyze scan.json
 sclab image trend day0.json day6.json day24.json
 ```
 
-Splits CRITICAL/HIGH findings into **fixed version exists** (a rebuild or upgrade clears it) and
-**no fix yet** (survives a rebuild; needs triage or VEX), and separates kernel-header packages
-(`linux-libc-dev`), which dominated the growth seen in the talk's vLLM/SGLang examples.
+Splits CRITICAL/HIGH findings by what a **base-image rebuild** can actually clear:
+
+* **OS package, fix exists** — a rebuild/upgrade of the base clears it (kernel headers like
+  `linux-libc-dev`, which dominated the growth in the talk's vLLM/SGLang examples, are shown separately).
+* **OS package, no fix yet** — survives a rebuild; needs triage or VEX.
+* **App dependency** (Trivy `lang-pkgs`: pip, npm, ...) — pinned by the project, so a *base rebuild does
+  not touch it*; a fix means "upgrade the dependency", a code change. These count as residual, not as
+  "rebuild clears it". (An earlier version wrongly counted a fixed app dependency as rebuild-fixable.)
 
 ### Measured on real Trivy output (Trivy 0.77, scanned 2026-12-10, CRITICAL+HIGH, vulnerability scanner only)
 
-| Image | Image age | Total | Fixed version exists | No fix yet |
+| Image | Image age | Total | Fix exists | No fix yet |
 |---|---|---|---|---|
 | `python:3.10-slim` | 65 days | 61 | 14 | 47 |
 | `python:3.10.0-slim` | 1,833 days | 279 | 133 | 146 |
 | `python:3.10.0` (full) | 1,833 days | 4,876 | 3,106 (**1,425 are `linux-libc-dev`**) | 1,770 |
 
+* These numbers were measured with v0.2.0, which did not separate app dependencies from OS packages.
+  These are Debian base images whose findings are overwhelmingly OS packages, so the split barely
+  moves them; v0.2.1 reports a distinct "app dependencies" bucket. The raw scans were not kept, so
+  re-run `trivy image` + `sclab image analyze` to reproduce exact current numbers.
 * These are three *different* images compared once, not one image re-scanned over time. A same-image
   time series needs the same tag scanned repeatedly; `image trend` is built for that.
 * The old images are on an end-of-support Debian (`EOSL`). Rebuilding the same base would not pick up the fixes,
