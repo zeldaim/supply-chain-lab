@@ -1,6 +1,9 @@
 # sclab — supply-chain triage helpers
 
-[![ci](https://github.com/zeldaim/supply-chain-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/zeldaim/supply-chain-lab/actions/workflows/ci.yml) MIT License
+[![PyPI](https://img.shields.io/pypi/v/supply-chain-lab)](https://pypi.org/project/supply-chain-lab/)
+[![ci](https://github.com/zeldaim/supply-chain-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/zeldaim/supply-chain-lab/actions/workflows/ci.yml)
+[![release](https://github.com/zeldaim/supply-chain-lab/actions/workflows/release.yml/badge.svg)](https://github.com/zeldaim/supply-chain-lab/actions/workflows/release.yml)
+MIT License
 
 Two small tools born from questions raised at a Python supply-chain symposium (2026-12-09).
 Write-up of the event: [SBOM Is Not Security: Lessons from a Python Supply Chain Security Symposium](https://zeldaim.substack.com/p/sbom-is-not-security-lessons-from).
@@ -14,9 +17,13 @@ The same ideas applied to a larger project (PURL checks, OpenVEX export, grype/T
 Zero runtime dependencies, Python 3.9+. The PyPI package is `supply-chain-lab`; the command is `sclab`.
 
 ```
-pipx install git+https://github.com/zeldaim/supply-chain-lab   # or, from a clone: pip install -e .
-pip install -e ".[crosscheck]"   # picklescan as the second engine;  ".[dev]" for tests
+pip install supply-chain-lab                 # or: pipx install supply-chain-lab
+pip install "supply-chain-lab[crosscheck]"   # adds picklescan as the second engine
 ```
+
+Releases are published from GitHub Actions with PyPI Trusted Publishing (no stored API token), and every file
+carries a PEP 740 attestation tying it to this repository's `release.yml`; see the "Provenance" section of each
+file on [PyPI](https://pypi.org/project/supply-chain-lab/#files). From a clone: `pip install -e ".[dev]"`.
 
 ## Docker: separate stale-image noise from real residual risk
 
