@@ -117,8 +117,9 @@ actual output, not my assumptions:
 * **bz2-compressed pickle — a real gap in picklescan.** picklescan treats `.joblib`/`.dat` as pickles but only
   decompresses gzip, while `joblib.load` also handles bz2/lzma. So a bz2 pickle makes picklescan print a parse
   warning and exit 0, while `joblib.load` decompresses and deserializes it. Reproduced end-to-end with a harmless
-  PoC (`joblib` 1.6.0, payload runs `echo`), in a single environment. A private disclosure to picklescan is
-  **drafted but not yet filed** — this line will be updated with the advisory link once it is.
+  PoC (`joblib` 1.6.0, payload runs `echo`), in a single environment. Reported to picklescan as a private
+  security advisory ([GHSA-cfxr-3rrf-6w5x](https://github.com/mmaitre314/picklescan/security/advisories/GHSA-cfxr-3rrf-6w5x),
+  awaiting maintainer triage).
 
 Also fixed: `pkg check` with a wrong `--db` path printed "0 hits" and exited 0, and a missing picklescan was
 reported as "picklescan flagged it" instead of an engine error.
