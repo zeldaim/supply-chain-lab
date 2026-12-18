@@ -88,20 +88,30 @@ and still exit 0); its summary output is parsed instead.
 
 The first version (0.1.0) passed every file below as clean. They are now regression tests
 (`tests/test_bypasses.py`); `python examples/bypass_corpus.py DIR` writes them out (it builds bytes only and
-never loads them). Cross-check result with picklescan 1.0.5 on the same files:
+never loads them). The last column is what picklescan 1.0.5 reports on the same files, checked directly
+against its CLI output — not assumed:
 
 | File | Bypass in 0.1.0 | sclab 0.2.0 | picklescan 1.0.5 |
 |---|---|---|---|
 | `timeit.timeit`, `pydoc.pipepager`, `cProfile.run` | not on the deny list | blocked | flagged |
-| `_posixsubprocess.fork_exec` | not on the deny list | blocked | **clean** |
+| `_posixsubprocess.fork_exec` | not on the deny list | blocked | flagged (as *suspicious*) |
 | `os.system` via memo (`BINGET`) after a memoized dict | memo index drift | blocked | flagged |
 | protocol-0 `INST` | opcode not checked | blocked | flagged |
 | second pickle in one stream | only the first pickle read | blocked | flagged |
-| bz2-compressed pickle | not decompressed | blocked | **clean** |
+| **bz2-compressed pickle** (`.joblib`) | not decompressed | blocked | **clean — confirmed RCE** |
 | raw pickle named `.dat` | chosen by extension | blocked | flagged |
 | raw pickle + appended zip (polyglot `.pt`) | only zip members read | blocked | flagged |
 | zip member not named `*.pkl` | chosen by extension | blocked | flagged |
-| unparseable byte before the payload | parse error was INFO | blocked | **clean** |
+| unparseable byte before the payload | parse error was INFO | blocked | clean (a real loader also fails here) |
+
+Two things this cross-check turned up, both verified before being written down:
+
+* **A real picklescan gap:** a bz2-compressed pickle saved as `.joblib` is reported clean (exit 0) but runs
+  on `joblib.load` — picklescan transparently decompresses only gzip, while `joblib.load` also handles bz2/lzma.
+  Confirmed with a PoC and reported upstream via a private GitHub security advisory.
+* **A bug in *this* tool, not picklescan:** picklescan actually flags `_posixsubprocess.fork_exec` under
+  "Suspicious globals", but sclab's cross-check counted only "Infected"/"Dangerous" and so read it as clean.
+  Fixed: "Suspicious globals" now counts as flagged (regression test in `tests/test_crosscheck.py`).
 
 Also fixed: `pkg check` with a wrong `--db` path printed "0 hits" and exited 0, and a missing picklescan was
 reported as "picklescan flagged it" instead of an engine error.

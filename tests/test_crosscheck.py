@@ -37,6 +37,8 @@ def test_parse_picklescan_does_not_trust_exit_code():
     assert crosscheck.parse_picklescan(0, "") == ERROR  # no summary -> engine did not complete
     # regression: picklescan not installed exits 1 with no summary -> used to read as "flagged"
     assert crosscheck.parse_picklescan(1, "No module named picklescan") == ERROR
+    # regression: a "Suspicious globals" count (e.g. _posixsubprocess) used to read as clean
+    assert crosscheck.parse_picklescan(0, SUMMARY.format(i=0, d=0).replace("Suspicious globals: 0", "Suspicious globals: 1")) == FLAGGED
 
 
 def test_blocking_is_fail_closed():

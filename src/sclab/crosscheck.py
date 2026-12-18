@@ -26,7 +26,7 @@ def ours(path: Path, extra_allow=frozenset()) -> str:
     return FLAGGED if any(f.severity in ("CRITICAL", "HIGH") for f in findings) else CLEAN
 
 
-_SUMMARY = re.compile(r"(Infected files|Dangerous globals):\s*(\d+)")
+_SUMMARY = re.compile(r"(Infected files|Suspicious globals|Dangerous globals):\s*(\d+)")
 
 
 def parse_picklescan(returncode: int, output: str) -> str:
@@ -35,9 +35,13 @@ def parse_picklescan(returncode: int, output: str) -> str:
     The exit code is NOT trusted: `python -m picklescan` reports findings but exits 0. The summary
     block is the source of truth; no summary at all means the engine did not complete (error), even
     with exit code 1 - that is also what "No module named picklescan" looks like.
+
+    A "Suspicious globals" count is treated as flagged, not clean: picklescan reports imports it
+    cannot vouch for (e.g. `_posixsubprocess.fork_exec`) there rather than under "Dangerous", and a
+    cross-check must not read that as agreement that the file is safe.
     """
     counts = {k: int(v) for k, v in _SUMMARY.findall(output)}
-    if len(counts) < 2:
+    if "Infected files" not in counts:
         return ERROR
     return FLAGGED if any(counts.values()) or returncode == 1 else CLEAN
 
