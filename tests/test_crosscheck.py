@@ -39,6 +39,9 @@ def test_parse_picklescan_does_not_trust_exit_code():
     assert crosscheck.parse_picklescan(1, "No module named picklescan") == ERROR
     # regression: a "Suspicious globals" count (e.g. _posixsubprocess) used to read as clean
     assert crosscheck.parse_picklescan(0, SUMMARY.format(i=0, d=0).replace("Suspicious globals: 0", "Suspicious globals: 1")) == FLAGGED
+    # parse failure with a zero summary is INCONCLUSIVE, not CLEAN (the bz2/lzma case)
+    warn = "WARNING: could not parse x.joblib as pickle: expected 999 bytes\n" + SUMMARY.format(i=0, d=0)
+    assert crosscheck.parse_picklescan(0, warn) == ERROR
 
 
 def test_blocking_is_fail_closed():
@@ -67,6 +70,19 @@ def test_real_picklescan_agrees_on_basic_payload(tmp_path):
     _write(tmp_path)
     rows = {r.path.rsplit(os.sep, 1)[-1]: r.agreement for r in crosscheck.run(tmp_path)}
     assert rows == {"evil.pkl": "both-flagged", "ok.pkl": "both-clean"}
+
+
+def test_real_picklescan_inconclusive_on_bz2(tmp_path):
+    # The upstream finding: picklescan cannot parse a bz2-compressed pickle and exits 0, but
+    # joblib.load would decompress and run it. sclab must flag it, and read picklescan as inconclusive.
+    pytest.importorskip("picklescan")
+    import bz2
+    evil = b"\x80\x02cposix\nsystem\nX\x0a\x00\x00\x00echo pwned\x85R."
+    (tmp_path / "m.joblib").write_bytes(bz2.compress(evil))
+    [row] = crosscheck.run(tmp_path)
+    assert row.a == crosscheck.FLAGGED               # sclab decompresses and catches it
+    assert row.b == crosscheck.INCONCLUSIVE          # picklescan could not parse it
+    assert row.agreement == "engine-error" and crosscheck.blocking([row])
 
 
 def test_cli_cross_check_exit_codes(tmp_path, capsys):

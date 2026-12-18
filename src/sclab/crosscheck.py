@@ -16,8 +16,12 @@ from typing import Callable
 
 from . import model
 
-# engine verdicts
-FLAGGED, CLEAN, ERROR = "flagged", "clean", "error"
+# engine verdicts. Three states on purpose: a scan that could not complete is INCONCLUSIVE, never CLEAN.
+#   FLAGGED       - at least one detection signal (infected / dangerous / suspicious global)
+#   CLEAN         - the file was fully analysed and nothing was found
+#   INCONCLUSIVE  - parse failure, unsupported format, or engine error: no verdict, so fail closed
+FLAGGED, CLEAN, INCONCLUSIVE = "flagged", "clean", "inconclusive"
+ERROR = INCONCLUSIVE  # backward-compatible alias
 Engine = Callable[[Path], str]
 
 
@@ -27,23 +31,32 @@ def ours(path: Path, extra_allow=frozenset()) -> str:
 
 
 _SUMMARY = re.compile(r"(Infected files|Suspicious globals|Dangerous globals):\s*(\d+)")
+_PARSE_FAIL = re.compile(r"could not parse .* as pickle", re.IGNORECASE)
 
 
 def parse_picklescan(returncode: int, output: str) -> str:
-    """Verdict from picklescan output.
+    """Verdict from picklescan output: FLAGGED, CLEAN or INCONCLUSIVE.
 
     The exit code is NOT trusted: `python -m picklescan` reports findings but exits 0. The summary
-    block is the source of truth; no summary at all means the engine did not complete (error), even
-    with exit code 1 - that is also what "No module named picklescan" looks like.
+    block is the source of truth; no summary at all is INCONCLUSIVE (the engine did not complete),
+    even with exit code 1 - that is also what "No module named picklescan" looks like.
 
     A "Suspicious globals" count is treated as flagged, not clean: picklescan reports imports it
     cannot vouch for (e.g. `_posixsubprocess.fork_exec`) there rather than under "Dangerous", and a
     cross-check must not read that as agreement that the file is safe.
+
+    A parse failure is INCONCLUSIVE, not CLEAN, even when picklescan still prints a zero summary:
+    if it could not read the opcodes it did not inspect the file. This is the bz2/lzma case - a
+    compressed pickle that picklescan cannot parse but `joblib.load` decompresses and runs.
     """
     counts = {k: int(v) for k, v in _SUMMARY.findall(output)}
     if "Infected files" not in counts:
-        return ERROR
-    return FLAGGED if any(counts.values()) or returncode == 1 else CLEAN
+        return INCONCLUSIVE
+    if any(counts.values()) or returncode == 1:
+        return FLAGGED
+    if _PARSE_FAIL.search(output):
+        return INCONCLUSIVE
+    return CLEAN
 
 
 def picklescan(path: Path) -> str:
