@@ -21,8 +21,8 @@ FLAGGED, CLEAN, ERROR = "flagged", "clean", "error"
 Engine = Callable[[Path], str]
 
 
-def ours(path: Path) -> str:
-    findings = model.scan_file(path)
+def ours(path: Path, extra_allow=frozenset()) -> str:
+    findings = model.scan_file(path, extra_allow)
     return FLAGGED if any(f.severity in ("CRITICAL", "HIGH") for f in findings) else CLEAN
 
 
@@ -33,11 +33,12 @@ def parse_picklescan(returncode: int, output: str) -> str:
     """Verdict from picklescan output.
 
     The exit code is NOT trusted: `python -m picklescan` reports findings but exits 0. The summary
-    block is the source of truth; no summary at all means the engine did not complete (error).
+    block is the source of truth; no summary at all means the engine did not complete (error), even
+    with exit code 1 - that is also what "No module named picklescan" looks like.
     """
     counts = {k: int(v) for k, v in _SUMMARY.findall(output)}
     if len(counts) < 2:
-        return FLAGGED if returncode == 1 else ERROR
+        return ERROR
     return FLAGGED if any(counts.values()) or returncode == 1 else CLEAN
 
 
@@ -69,7 +70,7 @@ class Row:
 def candidate_files(target) -> list[Path]:
     p = Path(target)
     files = [p] if p.is_file() else sorted(f for f in p.rglob("*") if f.is_file())
-    return [f for f in files if f.suffix.lower() in model.PICKLE_SUFFIXES]
+    return [f for f in files if model.is_candidate(f)]
 
 
 def run(target, engine_a: Engine = ours, engine_b: Engine = picklescan) -> list[Row]:

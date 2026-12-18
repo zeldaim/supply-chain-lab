@@ -1,14 +1,31 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "sclab"
-version = "0.1.0"
-description = "Small supply-chain triage tools: Trivy image-age analysis and static pre-download model/package checks."
+name = "supply-chain-lab"
+dynamic = ["version"]
+description = "Small supply-chain triage tools: Trivy image-age analysis and static pre-load model/package checks."
+readme = "README.md"
 requires-python = ">=3.9"
-license = {text = "MIT"}
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "zeldaim"}]
+keywords = ["supply-chain", "security", "pickle", "model-scanning", "sbom", "trivy", "malicious-packages"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Topic :: Security",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/zeldaim/supply-chain-lab"
+Issues = "https://github.com/zeldaim/supply-chain-lab/issues"
+"Write-up" = "https://zeldaim.substack.com/p/sbom-is-not-security-lessons-from"
 
 [project.optional-dependencies]
 crosscheck = ["picklescan"]
@@ -19,6 +36,9 @@ sclab = "sclab.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.dynamic]
+version = {attr = "sclab.__version__"}
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

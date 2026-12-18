@@ -137,3 +137,23 @@ def test_pkg_check(tmp_path):
 def test_requirements_purl():
     assert list(pkg.parse_requirements("Requests[security]==2.33.0")) == [
         ("requests", "2.33.0", "pkg:pypi/requests@2.33.0")]
+
+
+def test_pkg_follows_includes_reports_unchecked_and_skips_withdrawn(tmp_path, capsys):
+    db = tmp_path / "db"
+    db.mkdir()
+    (db / "a.json").write_text(json.dumps(
+        {"id": "MAL-1", "affected": [{"package": {"ecosystem": "PyPI", "name": "evil-pkg"}}]}))
+    (db / "b.json").write_text(json.dumps(
+        {"id": "MAL-2", "withdrawn": "2026-12-01T00:00:00Z",
+         "affected": [{"package": {"ecosystem": "PyPI", "name": "false-positive"}}]}))
+    (tmp_path / "base.txt").write_text("evil_pkg==1.0\n")
+    req = tmp_path / "requirements.txt"
+    req.write_text("-r base.txt\nfalse-positive==1\ngit+https://example.invalid/x.git#egg=x\n-e ./local\n")
+    assert cli.main(["pkg", "check", str(req), "--db", str(db)]) == 2
+    out = capsys.readouterr().out
+    assert "pkg:pypi/evil-pkg@1.0" in out and "false-positive" not in out.split("[WARN]")[0]
+    assert out.count("[WARN] not checked") == 2
+    req.write_text("requests==2\ngit+https://example.invalid/x.git\n")
+    assert cli.main(["pkg", "check", str(req), "--db", str(db)]) == 0
+    assert cli.main(["pkg", "check", str(req), "--db", str(db), "--strict"]) == 3

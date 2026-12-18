@@ -11,10 +11,11 @@ The same ideas applied to a larger project (PURL checks, OpenVEX export, grype/T
 | "How can developers check a model/package *before* running it?" | `sclab model scan`, `sclab pkg check` |
 | "Why do container images collect CRITICAL/HIGH findings as they age?" | `sclab image analyze`, `sclab image trend` |
 
-Zero runtime dependencies, Python 3.9+.
+Zero runtime dependencies, Python 3.9+. The PyPI package is `supply-chain-lab`; the command is `sclab`.
 
 ```
-pip install -e .            # add ".[crosscheck]" for the picklescan second engine, ".[dev]" for tests
+pipx install git+https://github.com/zeldaim/supply-chain-lab   # or, from a clone: pip install -e .
+pip install -e ".[crosscheck]"   # picklescan as the second engine;  ".[dev]" for tests
 ```
 
 ## Docker: separate stale-image noise from real residual risk
@@ -48,7 +49,8 @@ Splits CRITICAL/HIGH findings into **fixed version exists** (a rebuild or upgrad
 ```
 sclab model scan ./model-dir-or-file     # exit 2 on blocking findings
 sclab model scan ./model-dir --cross-check   # also run picklescan per file; report where engines disagree
-sclab pkg check requirements.txt --db path/to/malicious-packages/osv/malicious/pypi
+sclab model scan ./model.pkl --allow mylib.models.Net   # an import you expect (repeatable)
+sclab pkg check requirements.txt --db path/to/malicious-packages/osv/malicious/pypi   # --strict: exit 3 on unchecked lines
 ```
 
 `--cross-check` exists because single engines miss different things (the talk's malware scan: one engine
@@ -57,17 +59,55 @@ alone caught 9 of 17 malicious packages, the other alone 6, both only 2). Output
 both block (fail closed). picklescan's exit code is not trusted (`python -m picklescan` can print findings
 and still exit 0); its summary output is parsed instead.
 
-* Pickle streams (raw, or inside `.pt/.pth/.bin/.ckpt` zips) are read with `pickletools.genops`.
-  **Nothing is unpickled or imported.** Imports of `os`, `subprocess`, `socket`, `builtins.eval`, etc. are flagged.
+* Pickle streams are read with `pickletools.genops`. **Nothing is unpickled or imported.**
+  Files are picked by content, not by name: raw pickles, every zip member (`.pt/.pth/.bin/.ckpt/.npz`),
+  gzip/bz2/xz-compressed pickles (joblib, `.pkl.gz`), object-dtype `.npy`, and every pickle in a stream
+  (legacy `torch.load` reads several in a row).
+* **Allowlist, not deny list.** Every import (`GLOBAL`, `INST`, `STACK_GLOBAL`) must be on a short allowlist
+  of what checkpoints need (`torch._utils._rebuild_tensor_v2`, `collections.OrderedDict`, numpy reconstruct, ...).
+  Known-dangerous imports (`os`, `subprocess`, `builtins.eval`, `timeit`, `pydoc`, ...) are CRITICAL; anything
+  else unknown is HIGH (review it, or `--allow` it). A small stack simulator resolves `STACK_GLOBAL` operands
+  including ones fetched from the memo; operands it cannot resolve are HIGH.
+* A zip that does not *start* with a zip header (a polyglot) is also scanned as a raw pickle, because
+  `torch.load` decides by the leading bytes.
+* **Fail closed:** a pickle that cannot be parsed is HIGH, not a pass.
 * `.safetensors`: header sanity check only (the format cannot carry code).
 * Model directories: bundled `*.py` or `config.json` `auto_map` means loading needs `trust_remote_code=True`.
-* `pkg check` compares names against a local clone of OpenSSF malicious-packages (offline, PEP 503 normalized).
+* `pkg check` compares names against a local clone of OpenSSF malicious-packages (offline, PEP 503 normalized),
+  follows `-r`/`-c` includes, skips withdrawn advisories, reports lines it cannot check by name (VCS/URL/editable),
+  and exits 1 if `--db` is missing or holds no PyPI records instead of reporting "0 hits".
+
+### I attacked my own scanner (2026-12-18)
+
+The first version (0.1.0) passed every file below as clean. They are now regression tests
+(`tests/test_bypasses.py`); `python examples/bypass_corpus.py DIR` writes them out (it builds bytes only and
+never loads them). Cross-check result with picklescan 1.0.5 on the same files:
+
+| File | Bypass in 0.1.0 | sclab 0.2.0 | picklescan 1.0.5 |
+|---|---|---|---|
+| `timeit.timeit`, `pydoc.pipepager`, `cProfile.run` | not on the deny list | blocked | flagged |
+| `_posixsubprocess.fork_exec` | not on the deny list | blocked | **clean** |
+| `os.system` via memo (`BINGET`) after a memoized dict | memo index drift | blocked | flagged |
+| protocol-0 `INST` | opcode not checked | blocked | flagged |
+| second pickle in one stream | only the first pickle read | blocked | flagged |
+| bz2-compressed pickle | not decompressed | blocked | **clean** |
+| raw pickle named `.dat` | chosen by extension | blocked | flagged |
+| raw pickle + appended zip (polyglot `.pt`) | only zip members read | blocked | flagged |
+| zip member not named `*.pkl` | chosen by extension | blocked | flagged |
+| unparseable byte before the payload | parse error was INFO | blocked | **clean** |
+
+Also fixed: `pkg check` with a wrong `--db` path printed "0 hits" and exited 0, and a missing picklescan was
+reported as "picklescan flagged it" instead of an engine error.
 
 ## Limits (read these)
 
-* A static opcode scan is a filter, not proof. Exotic pickle constructs can evade it; "no findings" means
-  "no known-bad pattern". Pair with safetensors and an isolated environment.
-* The deny list is hand-maintained; unknown globals are not flagged.
+* A static opcode scan is a filter, not proof. Constructs the simulator does not model can evade it, and an
+  allowlisted callable can still be misused (e.g. `copyreg._reconstructor` calls a class that is itself checked,
+  but its arguments are not). "No findings" means "no known-bad pattern". Pair with safetensors and an isolated environment.
+* The allowlist is deliberately small, so pickles of ordinary application objects (e.g. scikit-learn models)
+  will be HIGH until their imports are reviewed and passed with `--allow`.
+* Only gzip, bz2 and xz compression are opened; other wrappers (e.g. joblib's legacy zlib format, protocol-0/1
+  pickles with an unknown extension) are not detected by content.
 * `image` was checked against real Trivy 0.77 output for three Debian-based images only, plus synthetic fixtures in the tests. The
   vLLM/SGLang numbers from the talk are not reproduced here (GPU images were not scanned).
 * Cross-check currently covers pickle-bearing files with picklescan as the second engine; it does not cover `pkg check`.
